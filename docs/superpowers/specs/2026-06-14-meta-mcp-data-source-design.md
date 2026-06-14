@@ -131,10 +131,27 @@ AI-chat layers are unchanged.
 - Fixture: the real spike output captured 2026-06-14.
 - Manual: end-to-end connect flow locally.
 
-## 9. Open Risks
+## 9. Open Risks & Findings (updated during implementation, 2026-06-14)
 
-- **Dynamic Client Registration (RFC 7591): RESOLVED ✅ (2026-06-14).** Probed
-  Meta's MCP OAuth discovery chain:
+- **Dynamic Client Registration: ADVERTISED BUT REFUSED.** The metadata lists a
+  `registration_endpoint`, but attempting DCR returns
+  `InvalidClientMetadataError: Dynamic registration is not available for this
+  client`. **Resolution:** use Meta's public MCP OAuth client_id
+  (`4510005499318155`, `token_endpoint_auth_method: none`, accepts localhost
+  loopback redirects) — seeded via the provider's `clientInformation()`. Still no
+  Meta App, still app-free for students. (Risk: Meta could rotate this id.)
+- **Instagram via MCP: IMPOSSIBLE.** The MCP access token is sandboxed —
+  `graph.facebook.com` returns `(#10) This app is not authorized to access the
+  Graph API. It is restricted to MCP server access only.` And the MCP tool
+  catalog has no Instagram-insights tools. Therefore Instagram analytics requires
+  the Facebook login (a Meta App with `instagram_basic`/`instagram_manage_insights`).
+  In the UI, MCP users' Instagram button links to the Facebook login.
+- **Feature reach for MCP users:** SEO (Google/WordPress, Meta-independent), AI
+  chat (analyzes loaded data), sync, winning-ads (`ads_get_ad_entities` level=ad),
+  and diagnostic (date-range) all work via MCP. Instagram does not.
+
+- **(superseded) Dynamic Client Registration (RFC 7591): probed 2026-06-14** —
+  metadata advertised it, see correction above. Original discovery chain:
   - `WWW-Authenticate` on a 401 from `mcp.facebook.com/ads` →
     resource metadata at `https://mcp.facebook.com/.well-known/oauth-protected-resource/ads`.
   - Authorization-server metadata at
