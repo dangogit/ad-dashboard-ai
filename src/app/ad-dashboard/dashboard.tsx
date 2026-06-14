@@ -326,6 +326,7 @@ function WinningAdsView({
   campaignId,
   onChangeCampaign,
   availableCampaigns,
+  isMcp,
 }: {
   ads: AdInsight[];
   isLoading: boolean;
@@ -339,6 +340,7 @@ function WinningAdsView({
   campaignId: string;
   onChangeCampaign: (id: string) => void;
   availableCampaigns: { id: string; name: string }[];
+  isMcp: boolean;
 }) {
   // Sort by results (most first), then by cost-per-result (cheapest first)
   const sorted = useMemo(
@@ -533,21 +535,23 @@ function WinningAdsView({
         </div>
       )}
 
-      {/* KPI Row */}
-      <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">⚠️</span>
-          <div>
-            <div className="text-xs font-bold text-amber-800">לא בטוח שהמדידה נכונה?</div>
-            <div className="text-[10px] text-amber-700">לחץ כדי לראות אילו אירועים Meta מחזיר ולוודא שלידים ורכישות נספרים נכון (כולל המרות מותאמות אישית)</div>
+      {/* Measurement-check (uses the session-only debug-actions route → hidden under MCP) */}
+      {!isMcp && (
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="text-lg">⚠️</span>
+            <div>
+              <div className="text-xs font-bold text-amber-800">לא בטוח שהמדידה נכונה?</div>
+              <div className="text-[10px] text-amber-700">לחץ כדי לראות אילו אירועים Meta מחזיר ולוודא שלידים ורכישות נספרים נכון (כולל המרות מותאמות אישית)</div>
+            </div>
           </div>
+          <MetaActionsDebug
+            accounts={accounts}
+            activeAccountId={activeAccountId}
+            datePreset={datePreset}
+          />
         </div>
-        <MetaActionsDebug
-          accounts={accounts}
-          activeAccountId={activeAccountId}
-          datePreset={datePreset}
-        />
-      </div>
+      )}
       <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-7">
         {[
           { label: "מודעות", value: String(totalAds), icon: "📢" },
@@ -1926,6 +1930,18 @@ export function Dashboard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ month, year }),
           }).catch(() => {});
+        } else if (isMcp) {
+          // MCP: no local DB/settings store — show the empty grid then live-sync
+          // the newly selected month from Meta for each account.
+          setAccounts((prev) =>
+            prev.map((acc) => ({
+              ...acc,
+              days: generateEmptyDays(month, year),
+            }))
+          );
+          for (const acc of accounts) {
+            syncAccount(acc.id, month, year);
+          }
         } else {
           setAccounts((prev) =>
             prev.map((acc) => ({
@@ -1935,7 +1951,7 @@ export function Dashboard({
           );
         }
       };
-      if (hasData && !user) {
+      if (hasData && !user && !isMcp) {
         setConfirmDialog({
           title: "שינוי חודש",
           message: "שינוי חודש ימחק את כל הנתונים הקיימים. להמשיך?",
@@ -1949,7 +1965,7 @@ export function Dashboard({
         doChange();
       }
     },
-    [accounts, user, syncAccount]
+    [accounts, user, isMcp, syncAccount]
   );
 
   const loadDemo = useCallback(() => {
@@ -2196,8 +2212,9 @@ export function Dashboard({
     setShowWinningAds(false);
     setShowInstagram(false);
 
-    // Load campaigns list when account changes (only for single account, not "summary")
-    if (forAccountId && forAccountId !== "summary") {
+    // Load campaigns list when account changes (only for single account, not "summary").
+    // The campaigns route is session-only (Facebook); skip it under MCP to avoid a guaranteed 401.
+    if (!isMcp && forAccountId && forAccountId !== "summary") {
       try {
         const campRes = await fetch(`/api/ad-dashboard/campaigns?accountId=${forAccountId}`);
         const campData = await campRes.json();
@@ -2205,7 +2222,7 @@ export function Dashboard({
       } catch {
         setDiagCampaigns([]);
       }
-    } else if (forAccountId === "summary") {
+    } else if (isMcp || forAccountId === "summary") {
       setDiagCampaigns([]);
     }
 
@@ -2251,7 +2268,7 @@ export function Dashboard({
     } finally {
       setDiagLoading(false);
     }
-  }, [user, isMcp, accounts, diagAccountId, diagDatePreset, diagCampaignId, activeAccountId, settings.vatRate, settings.leadActionType]);
+  }, [user, isMcp, accounts, diagAccountId, diagDatePreset, diagCampaignId, activeAccountId, settings.vatRate, settings.leadActionType, settings.leadActionTypes]);
 
   const loadWinningAds = useCallback(async (forAccountId?: string, preset?: DatePreset, campId?: string) => {
     if ((!user && !isMcp) || accounts.length === 0) return;
@@ -2330,7 +2347,7 @@ export function Dashboard({
     } finally {
       setWinningAdsLoading(false);
     }
-  }, [user, isMcp, accounts, winningAdsAccountId, winningAdsDatePreset, winningAdsCampaignId, settings.leadActionType]);
+  }, [user, isMcp, accounts, winningAdsAccountId, winningAdsDatePreset, winningAdsCampaignId, settings.leadActionType, settings.leadActionTypes]);
 
   const clip = useCallback((text: string) => {
     navigator.clipboard.writeText(text);
@@ -2594,6 +2611,7 @@ export function Dashboard({
             campaignId={winningAdsCampaignId}
             onChangeCampaign={(id) => loadWinningAds(undefined, undefined, id)}
             availableCampaigns={winningAdsCampaigns}
+            isMcp={isMcp}
           />
         )}
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseNum, parseMetaDate, parseEntitiesPayload, adaptInsights } from "./adapter";
+import { parseNum, parseMetaDate, parseEntitiesPayload, adaptInsights, adaptAdInsights } from "./adapter";
 
 // Real tool output captured 2026-06-14 (The Next Level, last_3d).
 const REAL_PAYLOAD = {
@@ -92,5 +92,40 @@ describe("adaptInsights", () => {
     expect(days[1].purchases).toBe(0);
     expect(days[1].registrations).toBe(7);
     expect(days[1].date).toBe("2026-06-12");
+  });
+});
+
+describe("adaptAdInsights", () => {
+  const ADS_PAYLOAD = {
+    ad_entities: JSON.stringify([
+      {
+        id: "120001",
+        name: "Ad A",
+        campaign_id: "23999",
+        account_id: 309113761298202,
+        amount_spent: "1,000.00 ₪ (ILS)",
+        impressions: "50,000",
+        reach: "40,000",
+        "actions:link_click": "500",
+        cpm: "20.00 ₪ (ILS)",
+        lead: "10",
+        "actions:omni_purchase": "5",
+        purchase_roas: "3.5",
+        cost_per_result: "100.00 ₪ (ILS)",
+      },
+    ]),
+  };
+  const ads = adaptAdInsights(ADS_PAYLOAD);
+  it("uses link clicks and derives CTR/CPC from them", () => {
+    expect(ads[0].clicks).toBe(500);
+    expect(ads[0].ctr).toBe(1); // 500 / 50000 * 100
+    expect(ads[0].cpc).toBe(2); // 1000 / 500
+  });
+  it("falls back campaignName to campaignId (MCP has no name), derives revenue", () => {
+    expect(ads[0].campaignId).toBe("23999");
+    expect(ads[0].campaignName).toBe("23999");
+    expect(ads[0].revenue).toBe(3500); // 1000 * 3.5
+    expect(ads[0].leads).toBe(10);
+    expect(ads[0].purchases).toBe(5);
   });
 });

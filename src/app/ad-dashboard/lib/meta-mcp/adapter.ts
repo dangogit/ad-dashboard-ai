@@ -85,17 +85,23 @@ export function adaptAdInsights(raw: unknown): AdInsight[] {
     const r = row as Record<string, unknown>;
     const spend = parseNum(r["amount_spent"]);
     const roas = parseNum(r["purchase_roas"]);
+    const impressions = parseNum(r["impressions"]);
+    // Use link clicks (same as the daily sync view) and derive CTR/CPC from them,
+    // so Winning Ads and the daily table agree on click semantics.
+    const clicks = parseNum(r["actions:link_click"] ?? r["clicks"]);
+    const campaignId = String(r["campaign_id"] ?? "");
     return {
       adId: String(r["id"] ?? ""),
       adName: String(r["name"] ?? ""),
-      campaignId: String(r["campaign_id"] ?? ""),
-      campaignName: "",
+      campaignId,
+      // MCP doesn't return a campaign name → fall back to the id so filter labels are never blank.
+      campaignName: String(r["campaign_name"] ?? campaignId),
       spend,
-      impressions: parseNum(r["impressions"]),
+      impressions,
       reach: parseNum(r["reach"]),
-      clicks: parseNum(r["clicks"] ?? r["actions:link_click"]),
-      ctr: parseNum(r["ctr"]),
-      cpc: parseNum(r["cpc"]),
+      clicks,
+      ctr: impressions > 0 ? Math.round((clicks / impressions) * 10000) / 100 : 0,
+      cpc: clicks > 0 ? Math.round((spend / clicks) * 100) / 100 : 0,
       cpm: parseNum(r["cpm"]),
       leads: parseNum(r["lead"]),
       purchases: parseNum(r["actions:omni_purchase"]),
