@@ -65,8 +65,26 @@ export function SeoOverview({ ga4, scSummary, scPrevSummary, ga4Daily, scDaily, 
     );
   }
 
+  // GA4 returns a zero-filled object (not null) when the property has no data
+  // for the period (e.g. wrong property, or no Analytics on this site). Treat
+  // all-zero as "no data" so we show a clear empty state instead of misleading 0s.
+  const ga4NoData =
+    !ga4 ||
+    (ga4.sessions === 0 &&
+      ga4.users === 0 &&
+      ga4.bounceRate === 0 &&
+      ga4.avgSessionDuration === 0);
+  const scHasData = (scSummary?.clicks || 0) > 0 || (scSummary?.impressions || 0) > 0;
+
   return (
     <div className="space-y-6">
+      {ga4NoData && scHasData && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+          ⚠️ אין נתוני Google Analytics (GA4) לנכס הזה בטווח שנבחר. נתוני
+          Search Console (קליקים/חשיפות) מוצגים כרגיל. ודא שחיברת את חשבון
+          Google הנכון ובחרת את ה-GA4 property של האתר.
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className={`${GLASS} ${GLASS_HOVER} p-5`}>
           <div className="text-xs font-medium text-gray-500">קליקים מגוגל</div>
@@ -90,23 +108,23 @@ export function SeoOverview({ ga4, scSummary, scPrevSummary, ga4Daily, scDaily, 
         </div>
         <div className={`${GLASS} ${GLASS_HOVER} p-5`}>
           <div className="text-xs font-medium text-gray-500">כניסות אורגניות</div>
-          <div className="mt-1 text-2xl font-bold text-gray-900">{fmtK(ga4?.sessions || 0)}</div>
-          <Delta current={ga4?.sessions || 0} previous={ga4?.prevSessions} />
+          <div className="mt-1 text-2xl font-bold text-gray-900">{ga4NoData ? "—" : fmtK(ga4!.sessions)}</div>
+          {!ga4NoData && <Delta current={ga4!.sessions} previous={ga4!.prevSessions} />}
         </div>
         <div className={`${GLASS} ${GLASS_HOVER} p-5`}>
           <div className="text-xs font-medium text-gray-500">משתמשים</div>
-          <div className="mt-1 text-2xl font-bold text-gray-900">{fmtK(ga4?.users || 0)}</div>
-          <Delta current={ga4?.users || 0} previous={ga4?.prevUsers} />
+          <div className="mt-1 text-2xl font-bold text-gray-900">{ga4NoData ? "—" : fmtK(ga4!.users)}</div>
+          {!ga4NoData && <Delta current={ga4!.users} previous={ga4!.prevUsers} />}
         </div>
         <div className={`${GLASS} ${GLASS_HOVER} p-5`}>
           <div className="text-xs font-medium text-gray-500">אחוז נטישה</div>
-          <div className="mt-1 text-2xl font-bold text-gray-900">{fmtPct(ga4?.bounceRate || 0)}</div>
-          <Delta current={ga4?.bounceRate || 0} previous={ga4?.prevBounceRate} invert />
+          <div className="mt-1 text-2xl font-bold text-gray-900">{ga4NoData ? "—" : fmtPct(ga4!.bounceRate)}</div>
+          {!ga4NoData && <Delta current={ga4!.bounceRate} previous={ga4!.prevBounceRate} invert />}
         </div>
         <div className={`${GLASS} ${GLASS_HOVER} p-5`}>
           <div className="text-xs font-medium text-gray-500">זמן ממוצע</div>
-          <div className="mt-1 text-2xl font-bold text-gray-900">{fmtDuration(ga4?.avgSessionDuration || 0)}</div>
-          <Delta current={ga4?.avgSessionDuration || 0} previous={ga4?.prevAvgSessionDuration} />
+          <div className="mt-1 text-2xl font-bold text-gray-900">{ga4NoData ? "—" : fmtDuration(ga4!.avgSessionDuration)}</div>
+          {!ga4NoData && <Delta current={ga4!.avgSessionDuration} previous={ga4!.prevAvgSessionDuration} />}
         </div>
       </div>
 
@@ -148,6 +166,7 @@ export function SeoOverview({ ga4, scSummary, scPrevSummary, ga4Daily, scDaily, 
         const totalClicks = monthlyGrowth.reduce((s, m) => s + m.clicks, 0);
         const maxUsers = Math.max(...monthlyGrowth.map((m) => m.users), 1);
         const isGrowing = userGrowth > 0;
+        const noGa4 = totalUsers === 0; // GA4 has no visitor data for this property
 
         return (
           <div className={`${GLASS} p-6`}>
@@ -156,18 +175,24 @@ export function SeoOverview({ ga4, scSummary, scPrevSummary, ga4Daily, scDaily, 
               <div>
                 <h3 className="text-sm font-semibold text-gray-500">כמה אנשים מצאו אותך בגוגל בשנה האחרונה?</h3>
                 <div className="flex items-baseline gap-3 mt-1">
-                  <span className="text-4xl font-bold text-gray-900">{fmtK(totalUsers)}</span>
+                  <span className="text-4xl font-bold text-gray-900">{noGa4 ? "—" : fmtK(totalUsers)}</span>
                   <span className="text-sm text-gray-400">מבקרים מגוגל</span>
                 </div>
               </div>
-              <div className={`text-center rounded-2xl px-5 py-3 ${isGrowing ? "bg-emerald-50" : "bg-red-50"}`}>
-                <div className={`text-3xl font-bold ${isGrowing ? "text-emerald-600" : "text-red-500"}`}>
-                  {isGrowing ? "↑" : "↓"} {Math.abs(userGrowth)}%
+              {noGa4 ? (
+                <div className="text-center rounded-2xl px-5 py-3 bg-gray-50">
+                  <div className="text-sm font-semibold text-gray-400">אין נתוני GA4</div>
                 </div>
-                <div className={`text-[11px] mt-0.5 ${isGrowing ? "text-emerald-500" : "text-red-400"}`}>
-                  {isGrowing ? "צמיחה" : "ירידה"} בשנה
+              ) : (
+                <div className={`text-center rounded-2xl px-5 py-3 ${isGrowing ? "bg-emerald-50" : "bg-red-50"}`}>
+                  <div className={`text-3xl font-bold ${isGrowing ? "text-emerald-600" : "text-red-500"}`}>
+                    {isGrowing ? "↑" : "↓"} {Math.abs(userGrowth)}%
+                  </div>
+                  <div className={`text-[11px] mt-0.5 ${isGrowing ? "text-emerald-500" : "text-red-400"}`}>
+                    {isGrowing ? "צמיחה" : "ירידה"} בשנה
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Simple bar chart — one bar per month, easy to read */}

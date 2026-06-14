@@ -53,6 +53,20 @@ const SeoView = dynamic(() => import("./seo-view").then(m => ({ default: m.SeoVi
 const AIChatPanel = dynamic(() => import("./ai-chat").then(m => ({ default: m.AIChatPanel })), { ssr: false });
 import { type DatePreset, DATE_PRESETS, getDateRange } from "./lib/date-presets";
 
+// Data source: Facebook OAuth (default) or the official Meta MCP (app-free).
+// Persisted in localStorage; the MCP routes mirror the Graph-API routes and
+// return the identical Account[] / DayData[] shapes.
+function getApiBase(): string {
+  try {
+    if (typeof window !== "undefined" && localStorage.getItem("ad_data_source") === "meta-mcp") {
+      return "/api/ad-dashboard/mcp";
+    }
+  } catch {
+    /* ignore */
+  }
+  return "/api/ad-dashboard";
+}
+
 // ═══════════════════════════════════════════════════════════
 // WINNING ADS VIEW
 // ═══════════════════════════════════════════════════════════
@@ -312,6 +326,7 @@ function WinningAdsView({
   campaignId,
   onChangeCampaign,
   availableCampaigns,
+  isMcp,
 }: {
   ads: AdInsight[];
   isLoading: boolean;
@@ -325,6 +340,7 @@ function WinningAdsView({
   campaignId: string;
   onChangeCampaign: (id: string) => void;
   availableCampaigns: { id: string; name: string }[];
+  isMcp: boolean;
 }) {
   // Sort by results (most first), then by cost-per-result (cheapest first)
   const sorted = useMemo(
@@ -519,21 +535,23 @@ function WinningAdsView({
         </div>
       )}
 
-      {/* KPI Row */}
-      <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">⚠️</span>
-          <div>
-            <div className="text-xs font-bold text-amber-800">לא בטוח שהמדידה נכונה?</div>
-            <div className="text-[10px] text-amber-700">לחץ כדי לראות אילו אירועים Meta מחזיר ולוודא שלידים ורכישות נספרים נכון (כולל המרות מותאמות אישית)</div>
+      {/* Measurement-check (uses the session-only debug-actions route → hidden under MCP) */}
+      {!isMcp && (
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="text-lg">⚠️</span>
+            <div>
+              <div className="text-xs font-bold text-amber-800">לא בטוח שהמדידה נכונה?</div>
+              <div className="text-[10px] text-amber-700">לחץ כדי לראות אילו אירועים Meta מחזיר ולוודא שלידים ורכישות נספרים נכון (כולל המרות מותאמות אישית)</div>
+            </div>
           </div>
+          <MetaActionsDebug
+            accounts={accounts}
+            activeAccountId={activeAccountId}
+            datePreset={datePreset}
+          />
         </div>
-        <MetaActionsDebug
-          accounts={accounts}
-          activeAccountId={activeAccountId}
-          datePreset={datePreset}
-        />
-      </div>
+      )}
       <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-7">
         {[
           { label: "מודעות", value: String(totalAds), icon: "📢" },
@@ -1390,6 +1408,19 @@ export function Dashboard({
   const [winningAdsAccountId, setWinningAdsAccountId] = useState("all");
   const [winningAdsDatePreset, setWinningAdsDatePreset] = useState<DatePreset>("this_month");
   const [winningAdsCampaignId, setWinningAdsCampaignId] = useState<string>("");
+  // True when connected via the app-free Meta MCP (no Facebook cookie `user`).
+  const [isMcp, setIsMcp] = useState(false);
+  useEffect(() => {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("source");
+      setIsMcp(
+        fromUrl === "meta-mcp" ||
+          localStorage.getItem("ad_data_source") === "meta-mcp"
+      );
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const [winningAdsCampaigns, setWinningAdsCampaigns] = useState<{ id: string; name: string }[]>([]);
   const [aiTab, setAiTab] = useState<"import" | "export">("import");
   const [jsonIn, setJsonIn] = useState("");
@@ -1443,7 +1474,23 @@ export function Dashboard({
 
   // ─── Load data from API ───
   useEffect(() => {
-    if (!user) {
+    // Resolve data source (Facebook session vs app-free Meta MCP) from the URL
+    // (?source=...) and persist it. The MCP path has no Facebook cookie `user`,
+    // so it must be allowed to load data even when `user` is null.
+    let isMcp = false;
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("source");
+      if (fromUrl === "meta-mcp") localStorage.setItem("ad_data_source", "meta-mcp");
+      else if (fromUrl === "facebook") localStorage.setItem("ad_data_source", "facebook");
+      isMcp =
+        fromUrl === "meta-mcp" ||
+        localStorage.getItem("ad_data_source") === "meta-mcp";
+    } catch {
+      /* ignore */
+    }
+    const apiBase = isMcp ? "/api/ad-dashboard/mcp" : "/api/ad-dashboard";
+
+    if (!user && !isMcp) {
       // No user — use localStorage fallback (demo mode)
       try {
         const saved = localStorage.getItem("ad-dashboard-v4");
@@ -1473,7 +1520,7 @@ export function Dashboard({
     const loadData = async () => {
       try {
         // 1. Fetch accounts from Meta
-        const accountsRes = await fetch("/api/ad-dashboard/accounts");
+        const accountsRes = await fetch(`${apiBase}/accounts`);
         if (!accountsRes.ok) throw new Error("Failed to fetch accounts");
         const { accounts: accs } = await accountsRes.json();
 
@@ -1551,7 +1598,7 @@ export function Dashboard({
           body.campaignId = opts.campaignId;
         }
 
-        const res = await fetch("/api/ad-dashboard/sync", {
+        const res = await fetch(`${getApiBase()}/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -1887,6 +1934,18 @@ export function Dashboard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ month, year }),
           }).catch(() => {});
+        } else if (isMcp) {
+          // MCP: no local DB/settings store — show the empty grid then live-sync
+          // the newly selected month from Meta for each account.
+          setAccounts((prev) =>
+            prev.map((acc) => ({
+              ...acc,
+              days: generateEmptyDays(month, year),
+            }))
+          );
+          for (const acc of accounts) {
+            syncAccount(acc.id, month, year);
+          }
         } else {
           setAccounts((prev) =>
             prev.map((acc) => ({
@@ -1896,7 +1955,7 @@ export function Dashboard({
           );
         }
       };
-      if (hasData && !user) {
+      if (hasData && !user && !isMcp) {
         setConfirmDialog({
           title: "שינוי חודש",
           message: "שינוי חודש ימחק את כל הנתונים הקיימים. להמשיך?",
@@ -1910,7 +1969,7 @@ export function Dashboard({
         doChange();
       }
     },
-    [accounts, user, syncAccount]
+    [accounts, user, isMcp, syncAccount]
   );
 
   const loadDemo = useCallback(() => {
@@ -2145,7 +2204,7 @@ export function Dashboard({
   }, [jsonIn, settings.month, settings.year, user]);
 
   const loadDiagnostic = useCallback(async (forAccountId?: string, preset?: DatePreset, campaignId?: string) => {
-    if (!user || accounts.length === 0) return;
+    if ((!user && !isMcp) || accounts.length === 0) return;
 
     const accId = forAccountId ?? diagAccountId;
     const dateP = preset ?? diagDatePreset;
@@ -2157,8 +2216,9 @@ export function Dashboard({
     setShowWinningAds(false);
     setShowInstagram(false);
 
-    // Load campaigns list when account changes (only for single account, not "summary")
-    if (forAccountId && forAccountId !== "summary") {
+    // Load campaigns list when account changes (only for single account, not "summary").
+    // The campaigns route is session-only (Facebook); skip it under MCP to avoid a guaranteed 401.
+    if (!isMcp && forAccountId && forAccountId !== "summary") {
       try {
         const campRes = await fetch(`/api/ad-dashboard/campaigns?accountId=${forAccountId}`);
         const campData = await campRes.json();
@@ -2166,7 +2226,7 @@ export function Dashboard({
       } catch {
         setDiagCampaigns([]);
       }
-    } else if (forAccountId === "summary") {
+    } else if (isMcp || forAccountId === "summary") {
       setDiagCampaigns([]);
     }
 
@@ -2184,7 +2244,7 @@ export function Dashboard({
       // Fetch all accounts in parallel
       const results = await Promise.all(
         targetIds.map(async (id) => {
-          const res = await fetch("/api/ad-dashboard/sync", {
+          const res = await fetch(`${getApiBase()}/sync`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ accountId: id, since, until, leadActionType: getLeadActionType(id), campaignId: campId || undefined }),
@@ -2212,10 +2272,10 @@ export function Dashboard({
     } finally {
       setDiagLoading(false);
     }
-  }, [user, accounts, diagAccountId, diagDatePreset, diagCampaignId, activeAccountId, settings.vatRate, settings.leadActionType]);
+  }, [user, isMcp, accounts, diagAccountId, diagDatePreset, diagCampaignId, activeAccountId, settings.vatRate, settings.leadActionType, settings.leadActionTypes]);
 
   const loadWinningAds = useCallback(async (forAccountId?: string, preset?: DatePreset, campId?: string) => {
-    if (!user || accounts.length === 0) return;
+    if ((!user && !isMcp) || accounts.length === 0) return;
 
     const targetAccId = forAccountId || winningAdsAccountId || "all";
     const dateP = preset || winningAdsDatePreset;
@@ -2236,10 +2296,10 @@ export function Dashboard({
     setWinningAdsLoading(true);
     setWinningAdsError(null);
     try {
-      // Fetch all accounts in parallel
-      const results = await Promise.all(
+      // Fetch all accounts in parallel; skip accounts the token can't read (#200)
+      const settled = await Promise.allSettled(
         targetIds.map(async (accId) => {
-          const res = await fetch("/api/ad-dashboard/ads", {
+          const res = await fetch(`${getApiBase()}/ads`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -2252,10 +2312,23 @@ export function Dashboard({
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "שגיאה");
-          return data.ads || [];
+          return (data.ads || []) as AdInsight[];
         })
       );
-      const flatAds = results.flat();
+      const flatAds = settled
+        .filter((r): r is PromiseFulfilledResult<AdInsight[]> => r.status === "fulfilled")
+        .flatMap((r) => r.value);
+      const rejected = settled.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      );
+      // Only surface an error if NOTHING could be loaded; otherwise show what we have.
+      if (flatAds.length === 0 && rejected.length > 0) {
+        const reason = rejected[0].reason;
+        throw new Error(reason instanceof Error ? reason.message : String(reason));
+      }
+      if (rejected.length > 0) {
+        console.warn(`מודעות מנצחות: דולגו ${rejected.length} חשבונות ללא הרשאת ads`);
+      }
       setWinningAds(flatAds);
       // Only refresh the full campaigns list when we're NOT filtering by a specific campaign,
       // so the filter stays available after the user picks one.
@@ -2278,7 +2351,7 @@ export function Dashboard({
     } finally {
       setWinningAdsLoading(false);
     }
-  }, [user, accounts, winningAdsAccountId, winningAdsDatePreset, winningAdsCampaignId, settings.leadActionType]);
+  }, [user, isMcp, accounts, winningAdsAccountId, winningAdsDatePreset, winningAdsCampaignId, settings.leadActionType, settings.leadActionTypes]);
 
   const clip = useCallback((text: string) => {
     navigator.clipboard.writeText(text);
@@ -2490,7 +2563,7 @@ export function Dashboard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            {user && (
+            {(user || isMcp) && (
               <>
                 <button
                   onClick={() => {
@@ -2528,16 +2601,30 @@ export function Dashboard({
                 >
                   🩺 אבחון מצב
                 </button>
-                <button
-                  onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowSeo(false); setShowInstagram(!showInstagram); }}
-                  className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
-                    showInstagram
-                      ? "border-purple-300 bg-purple-50 text-purple-700"
-                      : "border-gray-200 bg-white text-gray-600 hover:border-purple-300 hover:bg-purple-50"
-                  }`}
-                >
-                  📸 אינסטגרם
-                </button>
+                {user ? (
+                  <button
+                    onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowSeo(false); setShowInstagram(!showInstagram); }}
+                    className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
+                      showInstagram
+                        ? "border-purple-300 bg-purple-50 text-purple-700"
+                        : "border-gray-200 bg-white text-gray-600 hover:border-purple-300 hover:bg-purple-50"
+                    }`}
+                  >
+                    📸 אינסטגרם
+                  </button>
+                ) : (
+                  <button
+                    onClick={() =>
+                      alert(
+                        "📸 אינסטגרם לא זמין דרך חיבור Meta MCP.\n\nMeta מגבילה את הטוקן של ה-MCP לשרת ה-MCP בלבד, ואין כלי אינסטגרם ב-MCP.\n\nלאנליטיקס אינסטגרם צריך להתחבר עם פייסבוק (דורש אפליקציית Meta)."
+                      )
+                    }
+                    title="אינסטגרם לא זמין דרך MCP — Meta מגבילה את הטוקן לשרת ה-MCP בלבד"
+                    className="cursor-help rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-400 transition-all hover:border-purple-300 hover:bg-purple-50"
+                  >
+                    📸 אינסטגרם (לא זמין דרך MCP)
+                  </button>
+                )}
                 <button
                   onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowInstagram(false); setShowSeo(!showSeo); }}
                   className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
@@ -2550,7 +2637,7 @@ export function Dashboard({
                 </button>
               </>
             )}
-            {!user && (
+            {!user && !isMcp && (
               <>
                 <button
                   onClick={() => {
@@ -2567,6 +2654,24 @@ export function Dashboard({
                   className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-medium text-gray-600 transition-all hover:border-gray-300 hover:bg-gray-50"
                 >
                   טען דאטה לדוגמה
+                </button>
+              </>
+            )}
+            {isMcp && (
+              <>
+                <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+                  🔗 מחובר דרך Meta MCP
+                </span>
+                <button
+                  onClick={() => {
+                    try { localStorage.removeItem("ad_data_source"); } catch { /* ignore */ }
+                    fetch("/api/ad-dashboard/mcp/disconnect", { method: "POST" }).then(
+                      () => (window.location.href = "/ad-dashboard/login")
+                    );
+                  }}
+                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-medium text-gray-600 transition-all hover:border-red-300 hover:bg-red-50"
+                >
+                  🔌 נתק MCP
                 </button>
               </>
             )}
@@ -2616,6 +2721,7 @@ export function Dashboard({
             campaignId={winningAdsCampaignId}
             onChangeCampaign={(id) => loadWinningAds(undefined, undefined, id)}
             availableCampaigns={winningAdsCampaigns}
+            isMcp={isMcp}
           />
         )}
 
@@ -3586,7 +3692,7 @@ export function Dashboard({
       </div>
 
       {/* AI Chat */}
-      {user && (
+      {(user || isMcp) && (
         <AIChatPanel sum={sum} accounts={accounts} settings={settings} />
       )}
     </main>

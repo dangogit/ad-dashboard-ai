@@ -2,3 +2,10 @@ node_modules
 .next
 .env.local
 .meta-token.json
+.meta-mcp-auth.json
+*.tsbuildinfo
+next-env.d.ts
+coverage
+.vercel
+.DS_Store
+npm-debug.log*
