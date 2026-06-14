@@ -131,13 +131,25 @@ AI-chat layers are unchanged.
 - Fixture: the real spike output captured 2026-06-14.
 - Manual: end-to-end connect flow locally.
 
-## 9. Open Risks (verify FIRST in implementation)
-- **Dynamic Client Registration (RFC 7591):** The spike used a pre-registered
-  OAuth client (`client_id 4510005499318155`, Claude Code's connector). For an
-  arbitrary student's dashboard to OAuth with zero pre-config, Meta's MCP auth
-  server must support DCR. If it does → true zero-friction. If it does not → a
-  fixed `client_id` is required (which reintroduces app-like setup). **This is the
-  first implementation spike, before any other work.**
+## 9. Open Risks
+
+- **Dynamic Client Registration (RFC 7591): RESOLVED ✅ (2026-06-14).** Probed
+  Meta's MCP OAuth discovery chain:
+  - `WWW-Authenticate` on a 401 from `mcp.facebook.com/ads` →
+    resource metadata at `https://mcp.facebook.com/.well-known/oauth-protected-resource/ads`.
+  - Authorization-server metadata at
+    `https://mcp.facebook.com/.well-known/oauth-authorization-server/ads` returns:
+    - `registration_endpoint`: `https://mcp.facebook.com/.well-known/register/ads` → **DCR supported**.
+    - `authorization_endpoint`: `https://www.facebook.com/v25.0/dialog/oauth`
+    - `token_endpoint`: `https://graph.facebook.com/v25.0/oauth/access_token`
+    - `token_endpoint_auth_methods_supported`: `["none"]` (public client, no secret)
+    - `code_challenge_methods_supported`: `["S256"]` (PKCE)
+    - `grant_types_supported`: `["authorization_code","refresh_token"]`
+  - Conclusion: an arbitrary student dashboard can self-register and OAuth with
+    zero pre-config and no Meta App. The official MCP SDK's built-in
+    `OAuthClientProvider` handles discovery → DCR → PKCE → token exchange →
+    refresh automatically. The remaining open risks are the LPV gap and
+    formatted-string parsing (both addressed by the adapter + tests).
 
 ## 10. Implementation Order (high level)
 1. Spike: confirm Meta MCP auth server supports DCR (Open Risk above).
