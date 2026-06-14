@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; mcp_error?: string }>;
 }) {
   return <LoginContent searchParamsPromise={searchParams} />;
 }
@@ -16,15 +16,21 @@ export default function LoginPage({
 async function LoginContent({
   searchParamsPromise,
 }: {
-  searchParamsPromise: Promise<{ error?: string }>;
+  searchParamsPromise: Promise<{ error?: string; mcp_error?: string }>;
 }) {
-  const { error } = await searchParamsPromise;
+  const { error, mcp_error } = await searchParamsPromise;
 
   const errorMessages: Record<string, string> = {
     denied: "ביטלת את ההרשאה. נסה שוב.",
     missing_params: "חסרים פרמטרים. נסה שוב.",
     invalid_state: "שגיאת אבטחה. נסה שוב.",
     auth_failed: "ההתחברות נכשלה. נסה שוב.",
+  };
+
+  const mcpErrorMessages: Record<string, string> = {
+    connect: "החיבור ל-Meta MCP נכשל. נסה שוב.",
+    nocode: "ההרשאה בוטלה או לא הושלמה. נסה שוב.",
+    exchange: "החלפת הקוד לטוקן נכשלה. נסה שוב.",
   };
 
   return (
@@ -51,6 +57,11 @@ async function LoginContent({
             {errorMessages[error]}
           </div>
         )}
+        {mcp_error && mcpErrorMessages[mcp_error] && (
+          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+            {mcpErrorMessages[mcp_error]}
+          </div>
+        )}
 
         {/* Login button */}
         <a
@@ -66,6 +77,17 @@ async function LoginContent({
           </svg>
           התחבר עם Facebook
         </a>
+
+        {/* Meta MCP — app-free connection (recommended for students) */}
+        <a
+          href="/api/ad-dashboard/mcp/connect"
+          className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-6 py-3.5 text-base font-semibold text-gray-700 transition-all hover:bg-gray-50"
+        >
+          התחבר דרך Meta (בלי אפליקציה)
+        </a>
+        <p className="mt-2 text-center text-xs text-gray-400">
+          מומלץ לתלמידים · Meta מטפלת בהתחברות, בלי להקים אפליקציה
+        </p>
 
         <p className="mt-6 text-center text-xs text-gray-400">
           נדרשת הרשאת{" "}

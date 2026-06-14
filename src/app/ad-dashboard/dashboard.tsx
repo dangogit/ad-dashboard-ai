@@ -53,6 +53,20 @@ const SeoView = dynamic(() => import("./seo-view").then(m => ({ default: m.SeoVi
 const AIChatPanel = dynamic(() => import("./ai-chat").then(m => ({ default: m.AIChatPanel })), { ssr: false });
 import { type DatePreset, DATE_PRESETS, getDateRange } from "./lib/date-presets";
 
+// Data source: Facebook OAuth (default) or the official Meta MCP (app-free).
+// Persisted in localStorage; the MCP routes mirror the Graph-API routes and
+// return the identical Account[] / DayData[] shapes.
+function getApiBase(): string {
+  try {
+    if (typeof window !== "undefined" && localStorage.getItem("ad_data_source") === "meta-mcp") {
+      return "/api/ad-dashboard/mcp";
+    }
+  } catch {
+    /* ignore */
+  }
+  return "/api/ad-dashboard";
+}
+
 // ═══════════════════════════════════════════════════════════
 // WINNING ADS VIEW
 // ═══════════════════════════════════════════════════════════
@@ -1439,7 +1453,23 @@ export function Dashboard({
 
   // ─── Load data from API ───
   useEffect(() => {
-    if (!user) {
+    // Resolve data source (Facebook session vs app-free Meta MCP) from the URL
+    // (?source=...) and persist it. The MCP path has no Facebook cookie `user`,
+    // so it must be allowed to load data even when `user` is null.
+    let isMcp = false;
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("source");
+      if (fromUrl === "meta-mcp") localStorage.setItem("ad_data_source", "meta-mcp");
+      else if (fromUrl === "facebook") localStorage.setItem("ad_data_source", "facebook");
+      isMcp =
+        fromUrl === "meta-mcp" ||
+        localStorage.getItem("ad_data_source") === "meta-mcp";
+    } catch {
+      /* ignore */
+    }
+    const apiBase = isMcp ? "/api/ad-dashboard/mcp" : "/api/ad-dashboard";
+
+    if (!user && !isMcp) {
       // No user — use localStorage fallback (demo mode)
       try {
         const saved = localStorage.getItem("ad-dashboard-v4");
@@ -1469,7 +1499,7 @@ export function Dashboard({
     const loadData = async () => {
       try {
         // 1. Fetch accounts from Meta
-        const accountsRes = await fetch("/api/ad-dashboard/accounts");
+        const accountsRes = await fetch(`${apiBase}/accounts`);
         if (!accountsRes.ok) throw new Error("Failed to fetch accounts");
         const { accounts: accs } = await accountsRes.json();
 
@@ -1547,7 +1577,7 @@ export function Dashboard({
           body.campaignId = opts.campaignId;
         }
 
-        const res = await fetch("/api/ad-dashboard/sync", {
+        const res = await fetch(`${getApiBase()}/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
