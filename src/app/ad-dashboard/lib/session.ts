@@ -2,8 +2,18 @@ import { cookies } from "next/headers";
 import crypto from "crypto";
 
 const COOKIE_NAME = "ad_session";
+
+// The session cookie is HMAC-signed with this secret. In production it MUST be
+// set via env — never fall back to a public default (this repo is public, so a
+// known default secret would let anyone forge a valid session cookie).
+if (!process.env.AD_DASHBOARD_SESSION_SECRET && process.env.NODE_ENV === "production") {
+  throw new Error(
+    "AD_DASHBOARD_SESSION_SECRET is required in production. Set it to a long random string."
+  );
+}
 const SECRET =
-  process.env.AD_DASHBOARD_SESSION_SECRET || "dev-secret-change-me-in-prod";
+  process.env.AD_DASHBOARD_SESSION_SECRET ||
+  "dev-only-insecure-secret-set-AD_DASHBOARD_SESSION_SECRET-in-prod";
 
 // ── HMAC sign/verify ──
 

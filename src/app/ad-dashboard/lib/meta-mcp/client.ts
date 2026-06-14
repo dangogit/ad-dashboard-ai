@@ -50,8 +50,18 @@ export async function callTool(
   args: Record<string, unknown>
 ): Promise<unknown> {
   const res = (await client.callTool({ name, arguments: args })) as {
+    isError?: boolean;
     content?: Array<{ type: string; text?: string }>;
   };
-  const text = res.content?.find((c) => c.type === "text")?.text ?? "{}";
-  return JSON.parse(text);
+  const text = res.content?.find((c) => c.type === "text")?.text ?? "";
+  // MCP tool errors are returned as isError:true with a human-readable message,
+  // not thrown — surface that message instead of letting JSON.parse choke on it.
+  if (res.isError) {
+    throw new Error(text || `MCP tool ${name} returned an error`);
+  }
+  try {
+    return JSON.parse(text || "{}");
+  } catch {
+    throw new Error(`MCP tool ${name} returned non-JSON: ${text.slice(0, 200)}`);
+  }
 }

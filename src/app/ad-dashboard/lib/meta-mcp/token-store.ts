@@ -22,10 +22,18 @@ export async function readAuth(): Promise<AuthState> {
   }
 }
 
-export async function writeAuth(patch: Partial<AuthState>): Promise<void> {
-  const next = { ...(await readAuth()), ...patch };
-  await fs.writeFile(FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
-  await fs.chmod(FILE, 0o600).catch(() => {});
+// Serialize read-modify-write cycles. The MCP SDK can fire concurrent
+// saveTokens/saveClientInformation during parallel multi-account requests;
+// without this, interleaved writes could drop a field.
+let writeChain: Promise<void> = Promise.resolve();
+
+export function writeAuth(patch: Partial<AuthState>): Promise<void> {
+  writeChain = writeChain.then(async () => {
+    const next = { ...(await readAuth()), ...patch };
+    await fs.writeFile(FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
+    await fs.chmod(FILE, 0o600).catch(() => {});
+  });
+  return writeChain;
 }
 
 export async function clearAuth(): Promise<void> {
