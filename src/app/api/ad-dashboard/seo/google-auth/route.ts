@@ -4,8 +4,7 @@ import crypto from "crypto";
 
 /**
  * GET  → Redirect user to Google OAuth consent screen
- *        Uses the EXISTING registered redirect URI (invoice-manager callback)
- *        with a "seo:" prefix in the state to route back to SEO dashboard.
+ *        Uses the local SEO callback registered in Google Cloud Console.
  *
  * POST → Exchange code for tokens (called from seo-view after redirect)
  */
@@ -17,19 +16,16 @@ const SCOPES = [
 
 export async function GET() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
-  // Use the ALREADY REGISTERED redirect URI
   const redirectUri = process.env.GOOGLE_REDIRECT_URI;
 
   if (!clientId || !redirectUri) {
     return NextResponse.json({ error: "GOOGLE_CLIENT_ID or GOOGLE_REDIRECT_URI not set" }, { status: 500 });
   }
 
-  // CSRF state with "seo:" prefix so the callback knows to redirect to SEO dashboard
-  const nonce = crypto.randomBytes(32).toString("hex");
-  const state = `seo:${nonce}`;
+  const state = crypto.randomBytes(32).toString("hex");
 
   const cookieStore = await cookies();
-  cookieStore.set("invoice_oauth_state", state, {
+  cookieStore.set("google_oauth_state", state, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -43,7 +39,9 @@ export async function GET() {
     response_type: "code",
     scope: SCOPES,
     access_type: "offline",
-    prompt: "consent",
+    // select_account lets the user pick which Google account to connect (e.g. the
+    // one that holds the right GA4 property), not silently reuse the current one.
+    prompt: "select_account consent",
     state,
   });
 

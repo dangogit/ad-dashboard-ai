@@ -2275,8 +2275,8 @@ export function Dashboard({
     setWinningAdsLoading(true);
     setWinningAdsError(null);
     try {
-      // Fetch all accounts in parallel
-      const results = await Promise.all(
+      // Fetch all accounts in parallel; skip accounts the token can't read (#200)
+      const settled = await Promise.allSettled(
         targetIds.map(async (accId) => {
           const res = await fetch(`${getApiBase()}/ads`, {
             method: "POST",
@@ -2291,10 +2291,23 @@ export function Dashboard({
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "שגיאה");
-          return data.ads || [];
+          return (data.ads || []) as AdInsight[];
         })
       );
-      const flatAds = results.flat();
+      const flatAds = settled
+        .filter((r): r is PromiseFulfilledResult<AdInsight[]> => r.status === "fulfilled")
+        .flatMap((r) => r.value);
+      const rejected = settled.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      );
+      // Only surface an error if NOTHING could be loaded; otherwise show what we have.
+      if (flatAds.length === 0 && rejected.length > 0) {
+        const reason = rejected[0].reason;
+        throw new Error(reason instanceof Error ? reason.message : String(reason));
+      }
+      if (rejected.length > 0) {
+        console.warn(`מודעות מנצחות: דולגו ${rejected.length} חשבונות ללא הרשאת ads`);
+      }
       setWinningAds(flatAds);
       // Only refresh the full campaigns list when we're NOT filtering by a specific campaign,
       // so the filter stays available after the user picks one.
