@@ -2477,13 +2477,17 @@ export function Dashboard({
                     📸 אינסטגרם
                   </button>
                 ) : (
-                  <a
-                    href="/api/ad-dashboard/auth/login"
-                    title="אינסטגרם דורש חיבור פייסבוק (אפליקציית Meta) — ה-MCP לא חושף נתוני אינסטגרם"
-                    className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-400 transition-all hover:border-purple-300 hover:bg-purple-50"
+                  <button
+                    onClick={() =>
+                      alert(
+                        "📸 אינסטגרם לא זמין דרך חיבור Meta MCP.\n\nMeta מגבילה את הטוקן של ה-MCP לשרת ה-MCP בלבד, ואין כלי אינסטגרם ב-MCP.\n\nלאנליטיקס אינסטגרם צריך להתחבר עם פייסבוק (דורש אפליקציית Meta)."
+                      )
+                    }
+                    title="אינסטגרם לא זמין דרך MCP — Meta מגבילה את הטוקן לשרת ה-MCP בלבד"
+                    className="cursor-help rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-400 transition-all hover:border-purple-300 hover:bg-purple-50"
                   >
-                    📸 אינסטגרם (דרך פייסבוק)
-                  </a>
+                    📸 אינסטגרם (לא זמין דרך MCP)
+                  </button>
                 )}
                 <button
                   onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowInstagram(false); setShowSeo(!showSeo); }}
