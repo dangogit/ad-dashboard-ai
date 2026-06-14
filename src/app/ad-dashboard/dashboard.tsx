@@ -1404,6 +1404,19 @@ export function Dashboard({
   const [winningAdsAccountId, setWinningAdsAccountId] = useState("all");
   const [winningAdsDatePreset, setWinningAdsDatePreset] = useState<DatePreset>("this_month");
   const [winningAdsCampaignId, setWinningAdsCampaignId] = useState<string>("");
+  // True when connected via the app-free Meta MCP (no Facebook cookie `user`).
+  const [isMcp, setIsMcp] = useState(false);
+  useEffect(() => {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("source");
+      setIsMcp(
+        fromUrl === "meta-mcp" ||
+          localStorage.getItem("ad_data_source") === "meta-mcp"
+      );
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const [winningAdsCampaigns, setWinningAdsCampaigns] = useState<{ id: string; name: string }[]>([]);
   const [aiTab, setAiTab] = useState<"import" | "export">("import");
   const [jsonIn, setJsonIn] = useState("");
@@ -2171,7 +2184,7 @@ export function Dashboard({
   }, [jsonIn, settings.month, settings.year, user]);
 
   const loadDiagnostic = useCallback(async (forAccountId?: string, preset?: DatePreset, campaignId?: string) => {
-    if (!user || accounts.length === 0) return;
+    if ((!user && !isMcp) || accounts.length === 0) return;
 
     const accId = forAccountId ?? diagAccountId;
     const dateP = preset ?? diagDatePreset;
@@ -2210,7 +2223,7 @@ export function Dashboard({
       // Fetch all accounts in parallel
       const results = await Promise.all(
         targetIds.map(async (id) => {
-          const res = await fetch("/api/ad-dashboard/sync", {
+          const res = await fetch(`${getApiBase()}/sync`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ accountId: id, since, until, leadActionType: getLeadActionType(id), campaignId: campId || undefined }),
@@ -2238,10 +2251,10 @@ export function Dashboard({
     } finally {
       setDiagLoading(false);
     }
-  }, [user, accounts, diagAccountId, diagDatePreset, diagCampaignId, activeAccountId, settings.vatRate, settings.leadActionType]);
+  }, [user, isMcp, accounts, diagAccountId, diagDatePreset, diagCampaignId, activeAccountId, settings.vatRate, settings.leadActionType]);
 
   const loadWinningAds = useCallback(async (forAccountId?: string, preset?: DatePreset, campId?: string) => {
-    if (!user || accounts.length === 0) return;
+    if ((!user && !isMcp) || accounts.length === 0) return;
 
     const targetAccId = forAccountId || winningAdsAccountId || "all";
     const dateP = preset || winningAdsDatePreset;
@@ -2265,7 +2278,7 @@ export function Dashboard({
       // Fetch all accounts in parallel
       const results = await Promise.all(
         targetIds.map(async (accId) => {
-          const res = await fetch("/api/ad-dashboard/ads", {
+          const res = await fetch(`${getApiBase()}/ads`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -2304,7 +2317,7 @@ export function Dashboard({
     } finally {
       setWinningAdsLoading(false);
     }
-  }, [user, accounts, winningAdsAccountId, winningAdsDatePreset, winningAdsCampaignId, settings.leadActionType]);
+  }, [user, isMcp, accounts, winningAdsAccountId, winningAdsDatePreset, winningAdsCampaignId, settings.leadActionType]);
 
   const clip = useCallback((text: string) => {
     navigator.clipboard.writeText(text);
@@ -2414,7 +2427,7 @@ export function Dashboard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            {user && (
+            {(user || isMcp) && (
               <>
                 <button
                   onClick={() => {
@@ -2452,16 +2465,26 @@ export function Dashboard({
                 >
                   🩺 אבחון מצב
                 </button>
-                <button
-                  onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowSeo(false); setShowInstagram(!showInstagram); }}
-                  className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
-                    showInstagram
-                      ? "border-purple-300 bg-purple-50 text-purple-700"
-                      : "border-gray-200 bg-white text-gray-600 hover:border-purple-300 hover:bg-purple-50"
-                  }`}
-                >
-                  📸 אינסטגרם
-                </button>
+                {user ? (
+                  <button
+                    onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowSeo(false); setShowInstagram(!showInstagram); }}
+                    className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
+                      showInstagram
+                        ? "border-purple-300 bg-purple-50 text-purple-700"
+                        : "border-gray-200 bg-white text-gray-600 hover:border-purple-300 hover:bg-purple-50"
+                    }`}
+                  >
+                    📸 אינסטגרם
+                  </button>
+                ) : (
+                  <a
+                    href="/api/ad-dashboard/auth/login"
+                    title="אינסטגרם דורש חיבור פייסבוק (אפליקציית Meta) — ה-MCP לא חושף נתוני אינסטגרם"
+                    className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-400 transition-all hover:border-purple-300 hover:bg-purple-50"
+                  >
+                    📸 אינסטגרם (דרך פייסבוק)
+                  </a>
+                )}
                 <button
                   onClick={() => { setShowWinningAds(false); setShowDiagnostic(false); setShowInstagram(false); setShowSeo(!showSeo); }}
                   className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
@@ -2474,7 +2497,7 @@ export function Dashboard({
                 </button>
               </>
             )}
-            {!user && (
+            {!user && !isMcp && (
               <>
                 <a
                   href="/api/ad-dashboard/auth/login"
@@ -2487,6 +2510,24 @@ export function Dashboard({
                   className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-medium text-gray-600 transition-all hover:border-gray-300 hover:bg-gray-50"
                 >
                   טען דאטה לדוגמה
+                </button>
+              </>
+            )}
+            {isMcp && (
+              <>
+                <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+                  🔗 מחובר דרך Meta MCP
+                </span>
+                <button
+                  onClick={() => {
+                    try { localStorage.removeItem("ad_data_source"); } catch { /* ignore */ }
+                    fetch("/api/ad-dashboard/mcp/disconnect", { method: "POST" }).then(
+                      () => (window.location.href = "/ad-dashboard/login")
+                    );
+                  }}
+                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-medium text-gray-600 transition-all hover:border-red-300 hover:bg-red-50"
+                >
+                  🔌 נתק MCP
                 </button>
               </>
             )}
@@ -3506,7 +3547,7 @@ export function Dashboard({
       </div>
 
       {/* AI Chat */}
-      {user && (
+      {(user || isMcp) && (
         <AIChatPanel sum={sum} accounts={accounts} settings={settings} />
       )}
     </main>

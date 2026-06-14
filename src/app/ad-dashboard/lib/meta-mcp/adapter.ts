@@ -1,4 +1,5 @@
 import type { DayData } from "../types";
+import type { AdInsight } from "../meta-api";
 
 const NOT_AVAILABLE = new Set(["not available", "n/a", "-", "", "null", "undefined"]);
 
@@ -71,6 +72,41 @@ function dateForIndex(sinceISO: string, index: number): string {
   const d = new Date(sinceISO + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + index);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Convert an ad-level ads_get_ad_entities payload (level="ad") to AdInsight[]
+ * for the Winning Ads view. Ranking fields and creative thumbnails are not
+ * exposed by the MCP, so they default to "—" / "".
+ */
+export function adaptAdInsights(raw: unknown): AdInsight[] {
+  const rows = parseEntitiesPayload(raw);
+  return rows.map((row) => {
+    const r = row as Record<string, unknown>;
+    const spend = parseNum(r["amount_spent"]);
+    const roas = parseNum(r["purchase_roas"]);
+    return {
+      adId: String(r["id"] ?? ""),
+      adName: String(r["name"] ?? ""),
+      campaignId: String(r["campaign_id"] ?? ""),
+      campaignName: "",
+      spend,
+      impressions: parseNum(r["impressions"]),
+      reach: parseNum(r["reach"]),
+      clicks: parseNum(r["clicks"] ?? r["actions:link_click"]),
+      ctr: parseNum(r["ctr"]),
+      cpc: parseNum(r["cpc"]),
+      cpm: parseNum(r["cpm"]),
+      leads: parseNum(r["lead"]),
+      purchases: parseNum(r["actions:omni_purchase"]),
+      revenue: roas > 0 ? Math.round(spend * roas * 100) / 100 : 0,
+      costPerResult: parseNum(r["cost_per_result"]),
+      quality: "—",
+      engagement: "—",
+      conversion: "—",
+      thumbnailUrl: "",
+    };
+  });
 }
 
 /** Convert a Meta-MCP ads_get_ad_entities payload to DayData[]. */
