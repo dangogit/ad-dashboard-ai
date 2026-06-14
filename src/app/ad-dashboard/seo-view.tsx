@@ -70,6 +70,7 @@ export function SeoView({ onBack }: { onBack: () => void }) {
   const [monthlyGrowth, setMonthlyGrowth] = useState<import("./lib/seo-types").MonthlyGrowthData[]>([]);
 
   const [loadingOverview, setLoadingOverview] = useState(false);
+  const [loadingGa4, setLoadingGa4] = useState(false);
   const [loadingKeywords, setLoadingKeywords] = useState(false);
   const [loadingContent, setLoadingContent] = useState(false);
   const [loadingTasks, setLoadingTasks] = useState(false);
@@ -299,6 +300,7 @@ export function SeoView({ onBack }: { onBack: () => void }) {
     const accessToken = await getValidToken();
     if (!accessToken) return;
 
+    setLoadingGa4(true);
     try {
       const base = {
         accessToken,
@@ -330,6 +332,8 @@ export function SeoView({ onBack }: { onBack: () => void }) {
       if (dailyRes) setGa4Daily(dailyRes.daily || []);
     } catch (err) {
       console.error("GA4 fetch error:", err);
+    } finally {
+      setLoadingGa4(false);
     }
   }, [connections.google, since, until, getValidToken]);
 
@@ -750,7 +754,7 @@ export function SeoView({ onBack }: { onBack: () => void }) {
           scPrevSummary={scPrevSummary}
           ga4Daily={ga4Daily}
           scDaily={scDaily}
-          loading={loadingOverview}
+          loading={loadingOverview || loadingGa4}
           monthlyGrowth={monthlyGrowth}
         />
       )}
