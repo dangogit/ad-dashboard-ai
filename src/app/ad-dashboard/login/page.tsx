@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { TokenConnect } from "./token-connect";
 
 export const metadata: Metadata = {
   title: "התחבר | אצבע על הדופק",
@@ -89,9 +88,6 @@ async function LoginContent({
         <p className="mt-2 text-center text-xs text-gray-400">
           מומלץ לתלמידים · Meta מטפלת בהתחברות, בלי להקים אפליקציה
         </p>
-
-        {/* Connect with your own Meta token — the only path that unlocks Instagram */}
-        <TokenConnect />
 
         <p className="mt-6 text-center text-xs text-gray-400">
           נדרשת הרשאת{" "}

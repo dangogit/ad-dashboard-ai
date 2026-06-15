@@ -39,7 +39,11 @@ export async function POST(request: NextRequest) {
     tokenExpiresAt: null,
   };
 
-  await saveTokenToFile(sessionData);
+  // Persist to a local file only in dev (the read side is dev-gated too) — in
+  // production this would create a shared token usable by any anonymous visitor.
+  if (process.env.NODE_ENV !== "production") {
+    await saveTokenToFile(sessionData);
+  }
   await setSessionData(sessionData);
 
   return NextResponse.json({

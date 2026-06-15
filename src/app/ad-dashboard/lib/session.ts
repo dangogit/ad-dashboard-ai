@@ -70,8 +70,14 @@ export async function getSessionData(): Promise<SessionData | null> {
     }
   }
 
-  const { loadTokenFromFile } = await import("./token-file");
-  return await loadTokenFromFile();
+  // The file-token fallback is a LOCAL-DEV convenience only. In production it
+  // would serve one user's saved token to ANY anonymous visitor (shared-token
+  // hole), so never read it there — require a real signed cookie.
+  if (process.env.NODE_ENV !== "production") {
+    const { loadTokenFromFile } = await import("./token-file");
+    return await loadTokenFromFile();
+  }
+  return null;
 }
 
 export async function getSession(): Promise<string | null> {
