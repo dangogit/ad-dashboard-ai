@@ -33,6 +33,7 @@ export async function POST(req: NextRequest) {
         "actions:link_click",
         "cpm",
         "lead",
+        "results",
         "actions:omni_purchase",
         "purchase_roas",
         "cost_per_result",

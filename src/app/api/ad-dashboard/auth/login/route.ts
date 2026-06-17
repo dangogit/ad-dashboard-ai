@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import crypto from "crypto";
+import { getAppCredentials } from "@/app/ad-dashboard/lib/meta-app-config";
 
 export async function GET() {
-  const appId = process.env.META_APP_ID;
-  const redirectUri = process.env.META_REDIRECT_URI;
+  const { appId, redirectUri } = await getAppCredentials();
 
   if (!appId || !redirectUri) {
     return NextResponse.json(

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { TokenConnect } from "./token-connect";
+import { AppConnect } from "./app-connect";
 
 export const metadata: Metadata = {
   title: "התחבר | אצבע על הדופק",
@@ -63,34 +65,36 @@ async function LoginContent({
           </div>
         )}
 
-        {/* Login button */}
-        <a
-          href="/api/ad-dashboard/auth/login"
-          className="flex items-center justify-center gap-3 rounded-xl bg-blue-600 px-6 py-3.5 text-base font-semibold text-white shadow-sm transition-all hover:bg-blue-500 hover:shadow-md"
-        >
-          <svg
-            className="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-          >
-            <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
-          </svg>
-          התחבר עם Facebook
-        </a>
+        {/* Primary: Access Token — full Graph API, most capable (recommended) */}
+        <TokenConnect variant="primary" />
+        <p className="mt-2 text-center text-xs text-gray-400">
+          מומלץ · גישה מלאה לכל הנתונים כולל אינסטגרם
+        </p>
 
-        {/* Meta MCP — app-free connection (recommended for students) */}
+        {/* Secondary: Meta MCP — fastest, app-free & token-free (limited data) */}
         <a
           href="/api/ad-dashboard/mcp/connect"
           className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-6 py-3.5 text-base font-semibold text-gray-700 transition-all hover:bg-gray-50"
         >
-          התחבר דרך Meta (בלי אפליקציה)
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+          </svg>
+          התחבר דרך Meta MCP
         </a>
         <p className="mt-2 text-center text-xs text-gray-400">
-          מומלץ לתלמידים · Meta מטפלת בהתחברות, בלי להקים אפליקציה
+          הכי מהיר (מוגבל בנתונים)
         </p>
 
+        {/* Advanced: full Facebook app OAuth */}
+        <div className="mt-6 flex items-center gap-3">
+          <div className="h-px flex-1 bg-gray-200" />
+          <span className="text-xs text-gray-400">מתקדם</span>
+          <div className="h-px flex-1 bg-gray-200" />
+        </div>
+        <AppConnect />
+
         <p className="mt-6 text-center text-xs text-gray-400">
-          נדרשת הרשאת{" "}
+          כל המסלולים דורשים הרשאת{" "}
           <span className="font-medium text-gray-600">ads_read</span> לקריאת
           נתוני המודעות שלך.
         </p>

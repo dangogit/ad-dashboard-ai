@@ -6,6 +6,7 @@ import {
   getMetaUser,
 } from "@/app/ad-dashboard/lib/meta-api";
 import { setSessionData } from "@/app/ad-dashboard/lib/session";
+import { getAppCredentials } from "@/app/ad-dashboard/lib/meta-app-config";
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
@@ -37,9 +38,12 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const appId = process.env.META_APP_ID!;
-  const appSecret = process.env.META_APP_SECRET!;
-  const redirectUri = process.env.META_REDIRECT_URI!;
+  const { appId, appSecret, redirectUri } = await getAppCredentials();
+  if (!appId || !appSecret || !redirectUri) {
+    return NextResponse.redirect(
+      new URL("/ad-dashboard/login?error=auth_failed", request.url)
+    );
+  }
 
   try {
     // 1. Exchange code for short-lived token

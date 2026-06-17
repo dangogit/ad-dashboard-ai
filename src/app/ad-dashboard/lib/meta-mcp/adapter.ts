@@ -53,10 +53,35 @@ interface RawRow {
   clicks?: string;
   "actions:link_click"?: string;
   lead?: string;
+  results?: unknown;
   "actions:omni_purchase"?: string;
   purchase_roas?: string;
   date_start?: string;
   [k: string]: unknown;
+}
+
+// The MCP `ads_get_ad_entities` tool does NOT return a full `actions` array, so
+// the Graph path's "scan AUTO_LEAD_TYPES" trick (lib/meta-api.ts) is unavailable.
+// Instead we read the `results` field — the campaign's own optimization result —
+// and count it as a registration when its indicator is a lead/signup event. This
+// is what makes complete_registration-optimized campaigns (e.g. Tadam) show their
+// signups, since their `lead` field is 0.
+const REGISTRATION_RESULT = /lead|registration|subscribe|sign[_-]?up/i;
+
+interface ResultsField {
+  value?: Array<{ indicator?: string; values?: Array<{ value?: number | string }> }>;
+}
+
+/** Sum the campaign's optimization `results` whose indicator is a lead/registration event. */
+export function registrationsFromResults(results: unknown): number {
+  const entries = (results as ResultsField | undefined)?.value;
+  if (!Array.isArray(entries)) return 0;
+  let total = 0;
+  for (const e of entries) {
+    if (e?.indicator && !REGISTRATION_RESULT.test(e.indicator)) continue;
+    for (const v of e?.values ?? []) total += parseNum(v?.value);
+  }
+  return total;
 }
 
 /** Unwrap the tool payload (ad_entities may be a JSON string or a real array). */
@@ -103,7 +128,7 @@ export function adaptAdInsights(raw: unknown): AdInsight[] {
       ctr: impressions > 0 ? Math.round((clicks / impressions) * 10000) / 100 : 0,
       cpc: clicks > 0 ? Math.round((spend / clicks) * 100) / 100 : 0,
       cpm: parseNum(r["cpm"]),
-      leads: parseNum(r["lead"]),
+      leads: parseNum(r["lead"]) || registrationsFromResults(r["results"]),
       purchases: parseNum(r["actions:omni_purchase"]),
       revenue: roas > 0 ? Math.round(spend * roas * 100) / 100 : 0,
       costPerResult: parseNum(r["cost_per_result"]),
@@ -115,7 +140,52 @@ export function adaptAdInsights(raw: unknown): AdInsight[] {
   });
 }
 
-/** Convert a Meta-MCP ads_get_ad_entities payload to DayData[]. */
+/**
+ * Aggregate campaign-level daily rows (level="campaign", time_increment="1") into
+ * one DayData per calendar day.
+ *
+ * Why not account level: the MCP's account-level daily rows return `results:
+ * {indicator:"mixed"}` and `lead`/`omni_purchase`/`purchase_roas` as "Not
+ * available" — the account mixes result types, so no per-event counts survive.
+ * Campaign-level daily rows each carry a single result type, so summing them per
+ * day is the only granularity where registrations/purchases materialize.
+ */
+export function aggregateDailyInsights(raw: unknown, _sinceISO?: string): DayData[] {
+  const rows = parseEntitiesPayload(raw);
+  const byDate = new Map<string, DayData>();
+  rows.forEach((row) => {
+    // Drop zero-delivery aggregate rows that carry no real date_start — inventing
+    // a sequential date for them would spawn phantom empty days in the table.
+    const date = parseMetaDate(row.date_start, "");
+    if (!date) return;
+    const adSpend = parseNum(row.amount_spent);
+    const roas = parseNum(row.purchase_roas);
+    const day =
+      byDate.get(date) ??
+      {
+        date,
+        adSpend: 0,
+        impressions: 0,
+        uniqueClicks: 0,
+        landingPageViews: 0, // MCP exposes no LPV field; UI hides this column for the MCP source
+        registrations: 0,
+        purchases: 0,
+        revenue: 0,
+        adName: "",
+        notes: "",
+      };
+    day.adSpend = Math.round((day.adSpend + adSpend) * 100) / 100;
+    day.impressions += parseNum(row.impressions);
+    day.uniqueClicks += parseNum(row["actions:link_click"] ?? row.clicks);
+    day.registrations += parseNum(row.lead) || registrationsFromResults(row.results);
+    day.purchases += parseNum(row["actions:omni_purchase"]);
+    day.revenue = Math.round((day.revenue + (roas > 0 ? adSpend * roas : 0)) * 100) / 100;
+    byDate.set(date, day);
+  });
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Convert an account-level Meta-MCP ads_get_ad_entities payload (1 row/day) to DayData[]. */
 export function adaptInsights(raw: unknown, sinceISO: string): DayData[] {
   const rows = parseEntitiesPayload(raw);
   return rows.map((row, i) => {
@@ -127,7 +197,7 @@ export function adaptInsights(raw: unknown, sinceISO: string): DayData[] {
       impressions: parseNum(row.impressions),
       uniqueClicks: parseNum(row["actions:link_click"] ?? row.clicks),
       landingPageViews: 0, // MCP exposes no LPV field; UI hides this column for the MCP source
-      registrations: parseNum(row.lead),
+      registrations: parseNum(row.lead) || registrationsFromResults(row.results),
       purchases: parseNum(row["actions:omni_purchase"]),
       revenue: roas > 0 ? Math.round(adSpend * roas * 100) / 100 : 0,
       adName: "",

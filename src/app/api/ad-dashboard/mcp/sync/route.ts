@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { makeProvider, getConnectedClient, callTool } from "@/app/ad-dashboard/lib/meta-mcp/client";
-import { adaptInsights } from "@/app/ad-dashboard/lib/meta-mcp/adapter";
+import { aggregateDailyInsights } from "@/app/ad-dashboard/lib/meta-mcp/adapter";
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -20,21 +20,26 @@ export async function POST(req: NextRequest) {
 
   try {
     const client = await getConnectedClient(makeProvider(req.nextUrl.origin));
+    // Campaign level (not account) + daily increment: account-level daily rows
+    // return "mixed"/"Not available" for results & conversions, so we pull each
+    // campaign's daily rows and aggregate them per day in the adapter.
     const raw = await callTool(client, "ads_get_ad_entities", {
       ad_account_id: accountId.replace(/^act_/, ""),
-      level: "account",
+      level: "campaign",
       fields: [
         "amount_spent",
         "impressions",
         "actions:link_click",
         "lead",
+        "results",
         "actions:omni_purchase",
         "purchase_roas",
       ],
       time_range: JSON.stringify({ since, until }),
       time_increment: "1",
+      limit: 500,
     });
-    const days = adaptInsights(raw, since);
+    const days = aggregateDailyInsights(raw, since);
     return NextResponse.json({
       synced: true,
       days: days.length,
